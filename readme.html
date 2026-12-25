@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>100 Databricks queries for everyday questions</title>
+<meta name="description" content="100 short, read-only SQL queries for Databricks: who can read what, what ran, what failed, what it used. With explanation and the SQL to copy.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171a);--ink:light-dark(#1b1f24,#e6e8ea);--soft:light-dark(#565e68,#a3abb4);--line:light-dark(#dde1e6,#30353b);--code:light-dark(#f5f6f8,#1d2024);--link:light-dark(#0b57b0,#8ab8f5)}
+*{box-sizing:border-box}html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.all{max-width:1200px;margin:0 auto;padding:28px 20px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:0 44px}
+header{grid-column:1/-1;margin-bottom:22px}h1{font-size:32px;line-height:1.2;margin:0 0 6px}header p{margin:0;color:var(--soft);max-width:70ch}
+.go{display:flex;flex-wrap:wrap;gap:6px 24px;margin:12px 0 6px!important;font-weight:600;overflow-wrap:anywhere}a{color:var(--link)}nav{position:sticky;top:16px;align-self:start}
+nav a{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);text-decoration:none}nav a:hover{text-decoration:underline}small{color:var(--soft);font-size:14px}
+label{display:block;font-weight:600;margin-bottom:4px}input{width:100%;font:inherit;padding:8px 10px;margin-bottom:10px;border:1px solid var(--soft);border-radius:6px;background:var(--bg);color:inherit}
+h2{font-size:25px;margin:44px 0 0}h2:first-child{margin-top:0}
+section{padding:22px 0;border-bottom:1px solid var(--line)}section:target h3{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px}
+h3{font-size:19px;line-height:1.35;margin:0 0 4px}h3 a{color:inherit;text-decoration:none}h3 a:hover{text-decoration:underline}section p{margin:0 0 12px}
+.sql{position:relative}pre{margin:0;padding:14px 16px;overflow-x:auto;background:var(--code);border:1px solid var(--line);border-radius:8px;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+button{position:absolute;top:8px;right:8px;font:600 14px system-ui,sans-serif;padding:5px 12px;border:1px solid var(--soft);border-radius:6px;background:var(--bg);color:inherit;cursor:pointer}
+dl{display:grid;grid-template-columns:130px minmax(0,1fr);gap:4px 16px;margin:12px 0 0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+dd code,p code{font:.92em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);padding:1px 4px;border-radius:4px}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}[hidden]{display:none!important}footer{grid-column:2;margin-top:36px;color:var(--soft)}
+@media(max-width:820px){.all{display:block}nav{position:static;margin-bottom:34px}h1{font-size:27px}dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:8px}nav a{padding:10px 0}pre{padding-top:48px}}
+</style>
+</head>
+<body>
+<div class="all">
+<header><h1>100 Databricks queries for everyday questions</h1><p>Each one answers one question and only reads. Copy it into a worksheet; names such as <code>my_table</code> are yours to fill in.</p>
+<p class="go"><a href="https://github.com/darshanmeel/crosshire-audit-databricks-admin">GitHub repo: darshanmeel/crosshire-audit-databricks-admin</a><a href="https://crosshire.ch/demo/databricks/">Try the Databricks audit demo</a><a href="https://crosshire.ch/enquiry">Send an enquiry</a></p>
+<p>The demo opens in your browser with invented data. To run the audit app on your own machine and account, send an enquiry.</p></header>
+<nav aria-label="Areas"><label for="q">Search</label><input id="q" type="search" autocomplete="off"><a href="#area-people">People and sign-ins <small>5</small></a><a href="#area-rights">Rights and shares <small>7</small></a><a href="#area-protection">Data protection and tags <small>8</small></a><a href="#area-objects">What exists <small>10</small></a><a href="#area-storage">Tables and storage <small>10</small></a><a href="#area-queries">Queries <small>13</small></a><a href="#area-compute">Warehouses and clusters <small>10</small></a><a href="#area-pipelines">Loads, jobs and pipelines <small>21</small></a><a href="#area-ai">AI and services <small>7</small></a><a href="#area-cost">Cost <small>9</small></a></nav>
+<main>
+<h2 id="area-people">People and sign-ins</h2>
+<section id="runs_as_somebody_else">
+<h3><a href="#runs_as_somebody_else">Who starts work that runs as somebody else?</a></h3>
+<p>Lists actions where the person who started the work is not the one it ran as.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT identity_metadata.run_by AS started_by, identity_metadata.run_as AS ran_as, service_name, action_name,
+       COUNT(*) AS times, MAX(event_time) AS last_time
+FROM system.access.audit
+WHERE event_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND identity_metadata.run_by &lt;&gt; identity_metadata.run_as
+GROUP BY ALL
+ORDER BY times DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Normal for jobs that run as a service principal. Look at people who run work as another person.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/people/runs_as_somebody_else.sql">queries/people/runs_as_somebody_else.sql</a></dd></dl>
+</section>
+<section id="sign_ins_by_address">
+<h3><a href="#sign_ins_by_address">Who signs in from where, and which sign-ins fail?</a></h3>
+<p>Counts the sign-ins of the last 30 days per person and address, and how many failed.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT COALESCE(user_identity.email, user_identity.subject_name) AS user_name, source_ip_address, action_name,
+       COUNT(*) AS sign_ins, COUNT_IF(response.status_code &lt;&gt; 200) AS failed, MAX(event_time) AS last_try
+FROM system.access.audit
+WHERE event_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND service_name = 'accounts'
+  AND action_name IN ('login', 'samlLogin', 'oidcBrowserLogin', 'tokenLogin', 'oidcTokenAuthorization')
+GROUP BY ALL
+ORDER BY failed DESC, sign_ins DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One address with failures for many people is worth a look.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/people/sign_ins_by_address.sql">queries/people/sign_ins_by_address.sql</a></dd></dl>
+</section>
+<section id="ways_to_sign_in">
+<h3><a href="#ways_to_sign_in">How do people sign in: SSO, password or token?</a></h3>
+<p>Shows how many people use each way to sign in.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT action_name AS way, COUNT(DISTINCT COALESCE(user_identity.email, user_identity.subject_name)) AS users,
+       COUNT(*) AS sign_ins, MAX(event_time) AS last_time
+FROM system.access.audit
+WHERE event_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND service_name = 'accounts'
+  AND action_name IN ('login', 'samlLogin', 'oidcBrowserLogin', 'tokenLogin', 'oidcTokenAuthorization')
+  AND response.status_code = 200
+GROUP BY action_name
+ORDER BY users DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>login</code> is a password, <code>samlLogin</code> and <code>oidcBrowserLogin</code> are single sign-on, <code>tokenLogin</code> is an access token.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/people/ways_to_sign_in.sql">queries/people/ways_to_sign_in.sql</a></dd></dl>
+</section>
+<section id="tokens_created">
+<h3><a href="#tokens_created">Who created an access token, and when?</a></h3>
+<p>Lists the access tokens that were created in the last 90 days, with the creator and the end date.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT event_time AS created_at, user_identity.email AS created_by, workspace_id,
+       request_params['tokenId'] AS token_id, request_params['tokenExpirationTime'] AS ends_on
+FROM system.access.audit
+WHERE event_date &gt;= current_date() - INTERVAL 90 DAYS
+  AND service_name = 'accounts'
+  AND action_name = 'generateDbToken'
+  AND response.status_code = 200
+ORDER BY created_at DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The token itself is never in the log. An empty <code>ends_on</code> means that no end date was recorded.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/people/tokens_created.sql">queries/people/tokens_created.sql</a></dd></dl>
+</section>
+<section id="active_people">
+<h3><a href="#active_people">Who was active, and when were they last seen?</a></h3>
+<p>Lists everybody who did something in the last 90 days, with the last day.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT user_identity.email AS user_name, MAX(event_date) AS last_seen,
+       COUNT(DISTINCT event_date) AS active_days, COUNT(DISTINCT workspace_id) AS workspaces
+FROM system.access.audit
+WHERE event_date &gt;= current_date() - INTERVAL 90 DAYS
+  AND user_identity.email IS NOT NULL
+GROUP BY user_identity.email
+ORDER BY last_seen DESC, active_days DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Names without @ are service principals. Whoever is missing here did nothing in this time.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/people/active_people.sql">queries/people/active_people.sql</a></dd></dl>
+</section>
+<h2 id="area-rights">Rights and shares</h2>
+<section id="grants_by_role">
+<h3><a href="#grants_by_role">Who has which right on tables and catalogs?</a></h3>
+<p>Counts the rights of each person or group on tables and catalogs.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT 'TABLE' AS object_kind, grantee, privilege_type, COUNT(*) AS objects
+FROM system.information_schema.table_privileges
+WHERE inherited_from IS NULL OR inherited_from = 'NONE'
+GROUP BY ALL
+UNION ALL
+SELECT 'CATALOG', grantee, privilege_type, COUNT(*)
+FROM system.information_schema.catalog_privileges
+GROUP BY ALL
+ORDER BY objects DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>inherited_from</code> in the source tells where a right comes from; here only rights set on the object itself are counted for tables.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/rights/grants_by_role.sql">queries/rights/grants_by_role.sql</a></dd></dl>
+</section>
+<section id="grants_on_schemas_and_storage">
+<h3><a href="#grants_on_schemas_and_storage">Who has rights on schemas, connections and storage?</a></h3>
+<p>Lists the rights on schemas, connections, credentials and storage locations.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT 'SCHEMA' AS object_kind, catalog_name || '.' || schema_name AS object_name, grantee, privilege_type
+FROM system.information_schema.schema_privileges
+UNION ALL
+SELECT 'CONNECTION', connection_name, grantee, privilege_type FROM system.information_schema.connection_privileges
+UNION ALL
+SELECT 'CREDENTIAL', credential_name, grantee, privilege_type FROM system.information_schema.credential_privileges
+UNION ALL
+SELECT 'STORAGE LOCATION', external_location_name, grantee, privilege_type FROM system.information_schema.external_location_privileges
+ORDER BY object_kind, object_name, grantee;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Rights on credentials and storage locations reach the files below the tables. Few people need them.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/rights/grants_on_schemas_and_storage.sql">queries/rights/grants_on_schemas_and_storage.sql</a></dd></dl>
+</section>
+<section id="direct_user_grants">
+<h3><a href="#direct_user_grants">Which rights go straight to a person, not to a group?</a></h3>
+<p>Lists table rights given straight to a person.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT grantee AS user_name, table_catalog, table_schema, privilege_type, COUNT(*) AS tables
+FROM system.information_schema.table_privileges
+WHERE grantee LIKE '%@%'
+  AND (inherited_from IS NULL OR inherited_from = 'NONE')
+GROUP BY ALL
+ORDER BY tables DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A right for a group is easier to manage: when somebody leaves, it goes with the group.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/rights/direct_user_grants.sql">queries/rights/direct_user_grants.sql</a></dd></dl>
+</section>
+<section id="table_owners">
+<h3><a href="#table_owners">Who owns our tables?</a></h3>
+<p>Counts how many tables each person or group owns.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_owner, COUNT(*) AS tables, COUNT(DISTINCT table_catalog, table_schema) AS schemas
+FROM system.information_schema.tables
+WHERE table_catalog NOT IN ('system', 'samples')
+  AND table_schema &lt;&gt; 'information_schema'
+GROUP BY table_owner
+ORDER BY tables DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Tables owned by one person become a problem when that person leaves. A group is the better owner.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/rights/table_owners.sql">queries/rights/table_owners.sql</a></dd></dl>
+</section>
+<section id="grants_to_all_users">
+<h3><a href="#grants_to_all_users">What can every user in the account see or change?</a></h3>
+<p>Lists the rights of the group that contains every user of the account.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT 'CATALOG' AS object_kind, catalog_name AS object_name, privilege_type
+FROM system.information_schema.catalog_privileges
+WHERE grantee IN ('account users', 'users')
+UNION ALL
+SELECT 'SCHEMA', catalog_name || '.' || schema_name, privilege_type
+FROM system.information_schema.schema_privileges
+WHERE grantee IN ('account users', 'users')
+UNION ALL
+SELECT 'TABLE', table_catalog || '.' || table_schema || '.' || table_name, privilege_type
+FROM system.information_schema.table_privileges
+WHERE grantee IN ('account users', 'users')
+ORDER BY object_kind, object_name, privilege_type;</code></pre></div>
+<dl><dt>How to read it</dt><dd>USE CATALOG for all is common. SELECT or MODIFY for all should be a decision, not an accident.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/rights/grants_to_all_users.sql">queries/rights/grants_to_all_users.sql</a></dd></dl>
+</section>
+<section id="admin_changes">
+<h3><a href="#admin_changes">Who changed admin rights or permissions?</a></h3>
+<p>Lists changes of admins, groups and permissions in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT event_time, user_identity.email AS changed_by, service_name, action_name, workspace_id, request_params
+FROM system.access.audit
+WHERE event_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND action_name IN ('setAdmin', 'removeAdmin', 'setAccountAdmin', 'removeAccountAdmin', 'changeAccountOwner',
+                      'addPrincipalToGroup', 'addPrincipalsToGroup', 'removePrincipalFromGroup', 'removePrincipalsFromGroup',
+                      'updatePermissions', 'updateSharePermissions')
+  AND response.status_code = 200
+ORDER BY event_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Compare the time with your change requests.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/rights/admin_changes.sql">queries/rights/admin_changes.sql</a></dd></dl>
+</section>
+<section id="shares">
+<h3><a href="#shares">What do we share outside, and with whom?</a></h3>
+<p>Lists the shares with their owner, who gets them and how many tables are in them.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT s.share_name, s.share_owner, r.recipients, COALESCE(t.tables, 0) AS tables
+FROM system.information_schema.shares s
+LEFT JOIN (SELECT share_name, array_join(collect_set(recipient_name), ', ') AS recipients
+           FROM system.information_schema.share_recipient_privileges GROUP BY share_name) r ON r.share_name = s.share_name
+LEFT JOIN (SELECT share_name, COUNT(*) AS tables
+           FROM system.information_schema.table_share_usage GROUP BY share_name) t ON t.share_name = s.share_name
+ORDER BY tables DESC, s.share_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A share with recipients but without tables, or the other way round, is unfinished or left over.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/rights/shares.sql">queries/rights/shares.sql</a></dd></dl>
+</section>
+<h2 id="area-protection">Data protection and tags</h2>
+<section id="table_readers">
+<h3><a href="#table_readers">Who read this table?</a></h3>
+<p>Shows who read one table in the last 30 days. Put your table name into the filter.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT created_by AS user_name, entity_type AS read_with, COUNT(*) AS reads, MAX(event_time) AS last_read
+FROM system.access.table_lineage
+WHERE event_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND source_table_full_name = 'my_catalog.my_schema.my_table'
+GROUP BY created_by, entity_type
+ORDER BY reads DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Reading through a view or a job counts too. Reads outside Unity Catalog are not recorded.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/protection/table_readers.sql">queries/protection/table_readers.sql</a></dd></dl>
+</section>
+<section id="column_masks">
+<h3><a href="#column_masks">Which columns have a mask?</a></h3>
+<p>Lists the masked columns and the function that masks each one.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog, table_schema, table_name, column_name, mask_name, using_columns
+FROM system.information_schema.column_masks
+ORDER BY table_catalog, table_schema, table_name, column_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Masks that come from a policy on a tag are not in this list.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/protection/column_masks.sql">queries/protection/column_masks.sql</a></dd></dl>
+</section>
+<section id="row_filters">
+<h3><a href="#row_filters">Which tables have a row filter?</a></h3>
+<p>Lists the tables whose rows are filtered per person, and the function that does it.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog, table_schema, table_name, filter_name, target_columns
+FROM system.information_schema.row_filters
+ORDER BY table_catalog, table_schema, table_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>target_columns</code> are the columns the filter reads.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/protection/row_filters.sql">queries/protection/row_filters.sql</a></dd></dl>
+</section>
+<section id="columns_with_personal_data">
+<h3><a href="#columns_with_personal_data">Which columns did Databricks find to be sensitive?</a></h3>
+<p>Lists the columns in which Databricks found personal data.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT catalog_name, schema_name, table_name, column_name, class_tag, confidence, MAX(latest_detected_time) AS last_found
+FROM system.data_classification.results
+WHERE class_tag IS NOT NULL
+GROUP BY ALL
+ORDER BY catalog_name, schema_name, table_name, column_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Classification must be on for the catalog. HIGH confidence means that a pattern fits well, not that a person checked it.</dd><dt>Needs</dt><dd>SELECT on system.data_classification</dd><dt>File</dt><dd><a href="queries/protection/columns_with_personal_data.sql">queries/protection/columns_with_personal_data.sql</a></dd></dl>
+</section>
+<section id="personal_data_without_mask">
+<h3><a href="#personal_data_without_mask">Which sensitive columns have no mask?</a></h3>
+<p>Lists columns with personal data found by Databricks that have no mask.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT DISTINCT c.catalog_name, c.schema_name, c.table_name, c.column_name, c.class_tag
+FROM system.data_classification.results c
+LEFT ANTI JOIN system.information_schema.column_masks m
+  ON m.table_catalog = c.catalog_name AND m.table_schema = c.schema_name
+ AND m.table_name = c.table_name AND m.column_name = c.column_name
+WHERE c.confidence = 'HIGH'
+  AND c.class_tag IS NOT NULL
+ORDER BY c.catalog_name, c.schema_name, c.table_name, c.column_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A column may still be protected by the rights on its table. Check both.</dd><dt>Needs</dt><dd>SELECT on system.data_classification</dd><dt>File</dt><dd><a href="queries/protection/personal_data_without_mask.sql">queries/protection/personal_data_without_mask.sql</a></dd></dl>
+</section>
+<section id="tags">
+<h3><a href="#tags">Which tags do we use, and on how many objects?</a></h3>
+<p>Counts how many catalogs, schemas, tables and columns carry each tag.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT 'CATALOG' AS object_kind, tag_name, tag_value, COUNT(*) AS objects FROM system.information_schema.catalog_tags GROUP BY ALL
+UNION ALL
+SELECT 'SCHEMA', tag_name, tag_value, COUNT(*) FROM system.information_schema.schema_tags GROUP BY ALL
+UNION ALL
+SELECT 'TABLE', tag_name, tag_value, COUNT(*) FROM system.information_schema.table_tags GROUP BY ALL
+UNION ALL
+SELECT 'COLUMN', tag_name, tag_value, COUNT(*) FROM system.information_schema.column_tags GROUP BY ALL
+UNION ALL
+SELECT 'VOLUME', tag_name, tag_value, COUNT(*) FROM system.information_schema.volume_tags GROUP BY ALL
+ORDER BY tag_name, tag_value, object_kind;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Look for the same tag in two spellings, such as <code>owner</code> and <code>Owner</code>.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/protection/tags.sql">queries/protection/tags.sql</a></dd></dl>
+</section>
+<section id="blocked_inbound">
+<h3><a href="#blocked_inbound">Which connections to us were blocked?</a></h3>
+<p>Lists connections to Databricks that a network policy blocked in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT source.ip AS address, authenticated_as AS user_name, policy_outcome, rule_label, COUNT(*) AS times, MAX(event_time) AS last_time
+FROM system.access.inbound_network
+WHERE event_time &gt;= current_date() - INTERVAL 30 DAYS
+GROUP BY ALL
+ORDER BY times DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>policy_outcome</code> also shows connections that would be blocked if the policy were on.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/protection/blocked_inbound.sql">queries/protection/blocked_inbound.sql</a></dd></dl>
+</section>
+<section id="blocked_outbound">
+<h3><a href="#blocked_outbound">Which connections from us were blocked?</a></h3>
+<p>Lists connections from serverless compute to the outside that were blocked in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, destination_type, destination, access_type, COUNT(*) AS times, MAX(event_time) AS last_time
+FROM system.access.outbound_network
+WHERE event_time &gt;= current_date() - INTERVAL 30 DAYS
+GROUP BY ALL
+ORDER BY times DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A blocked address that a job needs is a reason to change the policy. An unknown one is a question for the author of the job.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/protection/blocked_outbound.sql">queries/protection/blocked_outbound.sql</a></dd></dl>
+</section>
+<h2 id="area-objects">What exists</h2>
+<section id="workspaces">
+<h3><a href="#workspaces">Which workspaces do we have, and what are they called?</a></h3>
+<p>Lists the workspaces with name, address and state.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, workspace_name, workspace_url, status, create_time
+FROM system.access.workspaces_latest
+ORDER BY workspace_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Use it to turn the <code>workspace_id</code> of the other queries into a name.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/objects/workspaces.sql">queries/objects/workspaces.sql</a></dd></dl>
+</section>
+<section id="objects_dropped">
+<h3><a href="#objects_dropped">What was deleted, by whom, and when?</a></h3>
+<p>Lists what was deleted in the last 30 days, and by whom.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT event_time, user_identity.email AS deleted_by, action_name,
+       COALESCE(request_params['full_name_arg'], request_params['name_arg'], request_params['name'],
+                request_params['job_id'], request_params['cluster_id']) AS object_name
+FROM system.access.audit
+WHERE event_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND action_name IN ('deleteCatalog', 'deleteSchema', 'deleteTable', 'deleteVolume', 'deleteFunction',
+                      'deleteJob', 'deleteWarehouse', 'permanentDelete')
+  AND response.status_code = 200
+ORDER BY event_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A managed table can be brought back with UNDROP for 7 days.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/objects/objects_dropped.sql">queries/objects/objects_dropped.sql</a></dd></dl>
+</section>
+<section id="table_lineage">
+<h3><a href="#table_lineage">Which tables feed this table, and which depend on it?</a></h3>
+<p>Shows which tables feed one table and which are filled from it. Put your table name into both filters.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT 'feeds it' AS direction, source_table_full_name AS other_table, entity_type AS moved_by, MAX(event_time) AS last_time
+FROM system.access.table_lineage
+WHERE event_date &gt;= current_date() - INTERVAL 90 DAYS
+  AND target_table_full_name = 'my_catalog.my_schema.my_table' AND source_table_full_name IS NOT NULL
+GROUP BY ALL
+UNION ALL
+SELECT 'is filled from it', target_table_full_name, entity_type, MAX(event_time)
+FROM system.access.table_lineage
+WHERE event_date &gt;= current_date() - INTERVAL 90 DAYS
+  AND source_table_full_name = 'my_catalog.my_schema.my_table' AND target_table_full_name IS NOT NULL
+GROUP BY ALL
+ORDER BY direction, other_table;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One step in each direction. Run it again with a name from the result to go further.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/objects/table_lineage.sql">queries/objects/table_lineage.sql</a></dd></dl>
+</section>
+<section id="column_lineage">
+<h3><a href="#column_lineage">Where does this column go?</a></h3>
+<p>Shows into which columns one column was copied or used. Put in your table and column.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT target_table_full_name, target_column_name, entity_type AS moved_by, COUNT(*) AS times, MAX(event_time) AS last_time
+FROM system.access.column_lineage
+WHERE event_date &gt;= current_date() - INTERVAL 90 DAYS
+  AND source_table_full_name = 'my_catalog.my_schema.my_table'
+  AND source_column_name = 'my_column'
+  AND target_table_full_name IS NOT NULL
+GROUP BY ALL
+ORDER BY times DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Useful before you rename a column, and to follow personal data.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/objects/column_lineage.sql">queries/objects/column_lineage.sql</a></dd></dl>
+</section>
+<section id="catalogs_and_schemas">
+<h3><a href="#catalogs_and_schemas">Which catalogs and schemas exist, and who owns them?</a></h3>
+<p>Lists all schemas with owner and number of tables.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT s.catalog_name, s.schema_name, s.schema_owner, s.created, COUNT(t.table_name) AS tables
+FROM system.information_schema.schemata s
+LEFT JOIN system.information_schema.tables t ON t.table_catalog = s.catalog_name AND t.table_schema = s.schema_name
+WHERE s.catalog_name &lt;&gt; 'system'
+  AND s.schema_name &lt;&gt; 'information_schema'
+GROUP BY ALL
+ORDER BY s.catalog_name, s.schema_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A schema with zero tables may still hold volumes or functions.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/objects/catalogs_and_schemas.sql">queries/objects/catalogs_and_schemas.sql</a></dd></dl>
+</section>
+<section id="tables_by_type">
+<h3><a href="#tables_by_type">How many tables and views do we have, and of what type?</a></h3>
+<p>Counts tables and views per catalog, by type and file format.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog, table_type, data_source_format, COUNT(*) AS tables
+FROM system.information_schema.tables
+WHERE table_catalog NOT IN ('system', 'samples')
+  AND table_schema &lt;&gt; 'information_schema'
+GROUP BY ALL
+ORDER BY table_catalog, tables DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>MANAGED tables are stored by Databricks, EXTERNAL ones in a place you chose.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/objects/tables_by_type.sql">queries/objects/tables_by_type.sql</a></dd></dl>
+</section>
+<section id="tables">
+<h3><a href="#tables">Which tables exist, as one flat list?</a></h3>
+<p>Lists all tables with owner, type and the last change of the definition.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog, table_schema, table_name, table_type, data_source_format, table_owner, created, last_altered
+FROM system.information_schema.tables
+WHERE table_catalog NOT IN ('system', 'samples')
+  AND table_schema &lt;&gt; 'information_schema'
+  AND table_type NOT IN ('VIEW', 'METRIC_VIEW')
+ORDER BY table_catalog, table_schema, table_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>You see only what your user may see.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/objects/tables.sql">queries/objects/tables.sql</a></dd></dl>
+</section>
+<section id="views">
+<h3><a href="#views">Which views exist?</a></h3>
+<p>Lists the views and materialized views with owner.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT table_catalog, table_schema, table_name AS view_name, table_type, table_owner, created, last_altered
+FROM system.information_schema.tables
+WHERE table_type IN ('VIEW', 'MATERIALIZED_VIEW')
+  AND table_catalog NOT IN ('system', 'samples')
+  AND table_schema &lt;&gt; 'information_schema'
+ORDER BY table_catalog, table_schema, view_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>For the text of a view use <code>SHOW CREATE TABLE</code>.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/objects/views.sql">queries/objects/views.sql</a></dd></dl>
+</section>
+<section id="volumes">
+<h3><a href="#volumes">Which volumes exist, and who owns them?</a></h3>
+<p>Lists the volumes, the folders for files, with owner and place.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT volume_catalog, volume_schema, volume_name, volume_type, volume_owner, storage_location, created
+FROM system.information_schema.volumes
+ORDER BY volume_catalog, volume_schema, volume_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>For an EXTERNAL volume the files stay when the volume is dropped.</dd><dt>Needs</dt><dd>Any user; shows only what the user may see</dd><dt>File</dt><dd><a href="queries/objects/volumes.sql">queries/objects/volumes.sql</a></dd></dl>
+</section>
+<section id="object_counts">
+<h3><a href="#object_counts">How many jobs, pipelines, clusters and tables do we have?</a></h3>
+<p>Counts jobs, pipelines, clusters, warehouses, endpoints, tables and functions.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT 'jobs' AS kind, COUNT(*) AS objects
+FROM (SELECT delete_time FROM system.lakeflow.jobs QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+UNION ALL
+SELECT 'pipelines', COUNT(*)
+FROM (SELECT delete_time FROM system.lakeflow.pipelines QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, pipeline_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+UNION ALL
+SELECT 'clusters', COUNT(*)
+FROM (SELECT delete_time FROM system.compute.clusters QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, cluster_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+UNION ALL
+SELECT 'warehouses', COUNT(*)
+FROM (SELECT delete_time FROM system.compute.warehouses QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, warehouse_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+UNION ALL
+SELECT 'serving endpoints', COUNT(DISTINCT endpoint_id) FROM system.serving.served_entities WHERE endpoint_delete_time IS NULL
+UNION ALL
+SELECT 'tables and views', COUNT(*) FROM system.information_schema.tables WHERE table_schema &lt;&gt; 'information_schema' AND table_catalog NOT IN ('system', 'samples')
+UNION ALL
+SELECT 'functions', COUNT(*) FROM system.information_schema.routines WHERE routine_schema &lt;&gt; 'information_schema' AND routine_catalog NOT IN ('system', 'samples')
+ORDER BY objects DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Deleted objects are not counted. Jobs made for a single run are not in the job list.</dd><dt>Needs</dt><dd>SELECT on system.compute, system.lakeflow, system.serving</dd><dt>File</dt><dd><a href="queries/objects/object_counts.sql">queries/objects/object_counts.sql</a></dd></dl>
+</section>
+<h2 id="area-storage">Tables and storage</h2>
+<section id="table_size">
+<h3><a href="#table_size">How big is each table, and how many files does it have?</a></h3>
+<p>Lists the tables by size, with the number of files.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT catalog_name, schema_name, table_name, table_type, ROUND(active_bytes / POWER(1024, 3), 2) AS live_gb,
+       ROUND(total_bytes / POWER(1024, 3), 2) AS total_gb, active_files AS files, snapshot_date
+FROM system.storage.table_metrics_history
+WHERE table_dropped_time IS NULL
+QUALIFY ROW_NUMBER() OVER (PARTITION BY table_id ORDER BY snapshot_date DESC) = 1
+ORDER BY total_gb DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>total_gb</code> also counts old versions. Many files with few gigabytes make a table slow.</dd><dt>Needs</dt><dd>SELECT on system.storage</dd><dt>File</dt><dd><a href="queries/storage/table_size.sql">queries/storage/table_size.sql</a></dd></dl>
+</section>
+<section id="table_last_used">
+<h3><a href="#table_last_used">When was each table last read or written?</a></h3>
+<p>Shows for each table when it was last read and last written, within the last 90 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT t.table_catalog, t.table_schema, t.table_name, t.table_owner, r.last_read, w.last_write
+FROM system.information_schema.tables t
+LEFT JOIN (SELECT source_table_full_name AS full_name, MAX(event_time) AS last_read FROM system.access.table_lineage
+           WHERE event_date &gt;= current_date() - INTERVAL 90 DAYS GROUP BY source_table_full_name) r
+       ON r.full_name = t.table_catalog || '.' || t.table_schema || '.' || t.table_name
+LEFT JOIN (SELECT target_table_full_name AS full_name, MAX(event_time) AS last_write FROM system.access.table_lineage
+           WHERE event_date &gt;= current_date() - INTERVAL 90 DAYS GROUP BY target_table_full_name) w
+       ON w.full_name = t.table_catalog || '.' || t.table_schema || '.' || t.table_name
+WHERE t.table_type IN ('MANAGED', 'EXTERNAL')
+  AND t.table_catalog NOT IN ('system', 'samples')
+ORDER BY r.last_read NULLS FIRST, w.last_write NULLS FIRST;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Empty means nothing was recorded in this time. Tables used once a year look the same as forgotten ones.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/storage/table_last_used.sql">queries/storage/table_last_used.sql</a></dd></dl>
+</section>
+<section id="storage_of_one_table">
+<h3><a href="#storage_of_one_table">How much of one table is old versions? (a command, one table at a time)</a></h3>
+<p>Shows how much of one table is live data, old versions and files that VACUUM can remove. Put in your table.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>ANALYZE TABLE my_catalog.my_schema.my_table COMPUTE STORAGE METRICS;</code></pre></div>
+<dl><dt>How to read it</dt><dd>It only reads and measures; no data changes. It can take a while on a large table.</dd><dt>Needs</dt><dd>A right that allows ANALYZE on the table</dd><dt>Test</dt><dd>Our test account cannot answer this command. It is checked by reading only.</dd><dt>File</dt><dd><a href="queries/storage/storage_of_one_table.sql">queries/storage/storage_of_one_table.sql</a></dd></dl>
+</section>
+<section id="settings_of_one_table">
+<h3><a href="#settings_of_one_table">How long does one table keep its history? (a command)</a></h3>
+<p>Shows the settings of one table, among them how long old versions are kept. Put in your table.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SHOW TBLPROPERTIES my_catalog.my_schema.my_table;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Look for <code>delta.deletedFileRetentionDuration</code> and <code>delta.logRetentionDuration</code>. If they are missing, 7 and 30 days apply.</dd><dt>Needs</dt><dd>SELECT on the table</dd><dt>Test</dt><dd>Our test account cannot answer this command. It is checked by reading only.</dd><dt>File</dt><dd><a href="queries/storage/settings_of_one_table.sql">queries/storage/settings_of_one_table.sql</a></dd></dl>
+</section>
+<section id="predictive_optimization_on">
+<h3><a href="#predictive_optimization_on">For which tables does Databricks do the upkeep?</a></h3>
+<p>Shows per schema for how many tables Databricks runs the upkeep by itself.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT catalog_name, schema_name, COUNT(*) AS tables, COUNT_IF(predictive_optimization_enabled) AS with_upkeep
+FROM (SELECT * FROM system.storage.table_metrics_history
+      WHERE table_dropped_time IS NULL AND table_type = 'MANAGED'
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY table_id ORDER BY snapshot_date DESC) = 1)
+GROUP BY catalog_name, schema_name
+ORDER BY catalog_name, schema_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Only managed tables can have it.</dd><dt>Needs</dt><dd>SELECT on system.storage</dd><dt>File</dt><dd><a href="queries/storage/predictive_optimization_on.sql">queries/storage/predictive_optimization_on.sql</a></dd></dl>
+</section>
+<section id="upkeep_runs">
+<h3><a href="#upkeep_runs">What upkeep did Databricks run, and did it work?</a></h3>
+<p>Lists the upkeep that Databricks ran per table in the last 30 days, with result and usage.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT catalog_name, schema_name, table_name, operation_type, operation_status, COUNT(*) AS times,
+       ROUND(SUM(usage_quantity), 2) AS usage, MAX(end_time) AS last_time
+FROM system.storage.predictive_optimization_operations_history
+WHERE start_time &gt;= current_date() - INTERVAL 30 DAYS
+GROUP BY ALL
+ORDER BY usage DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>usage</code> is an estimate in DBU.</dd><dt>Needs</dt><dd>SELECT on system.storage</dd><dt>File</dt><dd><a href="queries/storage/upkeep_runs.sql">queries/storage/upkeep_runs.sql</a></dd></dl>
+</section>
+<section id="clustering_activity">
+<h3><a href="#clustering_activity">Which tables were clustered?</a></h3>
+<p>Shows which tables Databricks clustered in the last 30 days, and how much data it rewrote.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT catalog_name, schema_name, table_name, COUNT(*) AS times,
+       SUM(CAST(operation_metrics['number_of_clustered_files'] AS BIGINT)) AS files_written,
+       ROUND(SUM(CAST(operation_metrics['amount_of_clustered_data_bytes'] AS BIGINT)) / POWER(1024, 3), 2) AS gb_written
+FROM system.storage.predictive_optimization_operations_history
+WHERE start_time &gt;= current_date() - INTERVAL 30 DAYS
+  AND operation_type = 'CLUSTERING'
+GROUP BY catalog_name, schema_name, table_name
+ORDER BY gb_written DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Clustering puts rows that are read together into the same files.</dd><dt>Needs</dt><dd>SELECT on system.storage</dd><dt>File</dt><dd><a href="queries/storage/clustering_activity.sql">queries/storage/clustering_activity.sql</a></dd></dl>
+</section>
+<section id="clustering_keys_chosen">
+<h3><a href="#clustering_keys_chosen">Which clustering keys did Databricks choose?</a></h3>
+<p>Shows which clustering keys Databricks chose for a table, and which it had before.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT end_time, catalog_name, schema_name, table_name,
+       operation_metrics['old_clustering_columns'] AS old_keys,
+       operation_metrics['new_clustering_columns'] AS new_keys,
+       operation_metrics['has_column_selection_changed'] AS changed
+FROM system.storage.predictive_optimization_operations_history
+WHERE operation_type = 'AUTO_CLUSTERING_COLUMN_SELECTION'
+ORDER BY end_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Only for tables with automatic clustering. An empty new key means that it kept the old one.</dd><dt>Needs</dt><dd>SELECT on system.storage</dd><dt>File</dt><dd><a href="queries/storage/clustering_keys_chosen.sql">queries/storage/clustering_keys_chosen.sql</a></dd></dl>
+</section>
+<section id="statistics_columns">
+<h3><a href="#statistics_columns">For which columns did Databricks collect statistics?</a></h3>
+<p>Shows for which columns Databricks collected statistics, so that queries can skip files.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT end_time, catalog_name, schema_name, table_name,
+       operation_metrics['added_data_skipping_columns'] AS added,
+       operation_metrics['removed_data_skipping_columns'] AS removed,
+       operation_metrics['new_data_skipping_columns'] AS now_with_statistics
+FROM system.storage.predictive_optimization_operations_history
+WHERE operation_type = 'DATA_SKIPPING_COLUMN_SELECTION'
+ORDER BY end_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>now_with_statistics</code> is the full list after the run.</dd><dt>Needs</dt><dd>SELECT on system.storage</dd><dt>File</dt><dd><a href="queries/storage/statistics_columns.sql">queries/storage/statistics_columns.sql</a></dd></dl>
+</section>
+<section id="vacuum_result">
+<h3><a href="#vacuum_result">How much space did VACUUM free?</a></h3>
+<p>Shows how many files and gigabytes VACUUM removed per table in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT catalog_name, schema_name, table_name, COUNT(*) AS times,
+       SUM(CAST(operation_metrics['number_of_deleted_files'] AS BIGINT)) AS files_removed,
+       ROUND(SUM(CAST(operation_metrics['amount_of_data_deleted_bytes'] AS BIGINT)) / POWER(1024, 3), 2) AS gb_removed
+FROM system.storage.predictive_optimization_operations_history
+WHERE start_time &gt;= current_date() - INTERVAL 30 DAYS
+  AND operation_type = 'VACUUM'
+GROUP BY catalog_name, schema_name, table_name
+ORDER BY gb_removed DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Only the runs that Databricks starts by itself. Your own VACUUM jobs are in the table history.</dd><dt>Needs</dt><dd>SELECT on system.storage</dd><dt>File</dt><dd><a href="queries/storage/vacuum_result.sql">queries/storage/vacuum_result.sql</a></dd></dl>
+</section>
+<h2 id="area-queries">Queries</h2>
+<section id="failed_queries_by_day">
+<h3><a href="#failed_queries_by_day">Which queries failed, and with what error?</a></h3>
+<p>Lists the failed queries of the last 7 days with the error.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT start_time, executed_by, compute.warehouse_id AS warehouse_id, statement_type, LEFT(error_message, 200) AS error
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+  AND execution_status = 'FAILED'
+ORDER BY start_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The error text can contain values from your data. Be careful when you pass it on.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/failed_queries_by_day.sql">queries/queries/failed_queries_by_day.sql</a></dd></dl>
+</section>
+<section id="longest_queries">
+<h3><a href="#longest_queries">Which single queries ran the longest?</a></h3>
+<p>Lists the 100 longest queries of the last 7 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT statement_id, executed_by, compute.warehouse_id AS warehouse_id, start_time, ROUND(total_duration_ms / 1000) AS seconds,
+       ROUND((waiting_for_compute_duration_ms + waiting_at_capacity_duration_ms) / 1000) AS waited_s, LEFT(statement_text, 100) AS query_start
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+ORDER BY total_duration_ms DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>waited_s</code> is time before the query could start.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/longest_queries.sql">queries/queries/longest_queries.sql</a></dd></dl>
+</section>
+<section id="most_time_in_total">
+<h3><a href="#most_time_in_total">Which statements take the most time in total?</a></h3>
+<p>Groups queries with the same text and shows which take the most time in total.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT LEFT(statement_text, 200) AS query_start, COUNT(*) AS runs, COUNT(DISTINCT executed_by) AS users,
+       ROUND(SUM(execution_duration_ms) / 1000) AS total_s, ROUND(AVG(execution_duration_ms) / 1000, 1) AS average_s
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+  AND execution_status = 'FINISHED'
+  AND NOT from_result_cache
+GROUP BY md5(statement_text), LEFT(statement_text, 200)
+ORDER BY total_s DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Improving one query that runs 5,000 times helps more than improving the slowest one.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/most_time_in_total.sql">queries/queries/most_time_in_total.sql</a></dd></dl>
+</section>
+<section id="queries_by_source">
+<h3><a href="#queries_by_source">Who runs queries: jobs, dashboards, notebooks or people?</a></h3>
+<p>Shows whether queries come from jobs, pipelines, dashboards, notebooks or other tools.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT CASE WHEN query_source.job_info.job_id IS NOT NULL THEN 'job'
+            WHEN query_source.pipeline_info.pipeline_id IS NOT NULL THEN 'pipeline'
+            WHEN query_source.dashboard_id IS NOT NULL OR query_source.legacy_dashboard_id IS NOT NULL THEN 'dashboard'
+            WHEN query_source.genie_space_id IS NOT NULL THEN 'Genie'
+            WHEN query_source.alert_id IS NOT NULL THEN 'alert'
+            WHEN query_source.notebook_id IS NOT NULL THEN 'notebook'
+            WHEN query_source.sql_query_id IS NOT NULL THEN 'SQL editor'
+            ELSE 'other' END AS source,
+       client_application, COUNT(*) AS queries, COUNT(DISTINCT executed_by) AS users,
+       ROUND(SUM(total_duration_ms) / 60000) AS minutes
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+GROUP BY ALL
+ORDER BY queries DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>"other" are mostly tools that connect by themselves; <code>client_application</code> names them.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/queries_by_source.sql">queries/queries/queries_by_source.sql</a></dd></dl>
+</section>
+<section id="queries_by_hour">
+<h3><a href="#queries_by_hour">At what time of day do queries run?</a></h3>
+<p>Shows how many queries run in each hour of the day, per warehouse.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT compute.warehouse_id AS warehouse_id, hour(start_time) AS hour_of_day, COUNT(*) AS queries,
+       ROUND(AVG(total_duration_ms) / 1000, 1) AS average_s
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 14 DAYS
+  AND compute.warehouse_id IS NOT NULL
+GROUP BY ALL
+ORDER BY warehouse_id, hour_of_day;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Hours are in the time zone of your session. It shows when a warehouse is really needed.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/queries_by_hour.sql">queries/queries/queries_by_hour.sql</a></dd></dl>
+</section>
+<section id="waiting_by_hour">
+<h3><a href="#waiting_by_hour">When do queries wait, and on which warehouse?</a></h3>
+<p>Shows in which hours queries wait, per warehouse.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT compute.warehouse_id AS warehouse_id, date_trunc('HOUR', start_time) AS hour, COUNT(*) AS queries,
+       ROUND(SUM(waiting_for_compute_duration_ms) / 1000) AS for_start_s,
+       ROUND(SUM(waiting_at_capacity_duration_ms) / 1000) AS for_a_free_place_s
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+  AND compute.warehouse_id IS NOT NULL
+GROUP BY ALL
+HAVING SUM(waiting_for_compute_duration_ms) + SUM(waiting_at_capacity_duration_ms) &gt; 0
+ORDER BY for_a_free_place_s DESC, for_start_s DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>for_start_s</code> is waiting for the warehouse to start, <code>for_a_free_place_s</code> waiting because it was full.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/waiting_by_hour.sql">queries/queries/waiting_by_hour.sql</a></dd></dl>
+</section>
+<section id="time_by_user">
+<h3><a href="#time_by_user">Where does each user&#x27;s query time go: wait, compile, run?</a></h3>
+<p>Shows for each user where the time of the queries goes: waiting, preparing, running, sending.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT executed_by, COUNT(*) AS queries,
+       ROUND(SUM(waiting_for_compute_duration_ms + waiting_at_capacity_duration_ms) / 1000) AS waiting_s,
+       ROUND(SUM(compilation_duration_ms) / 1000) AS preparing_s,
+       ROUND(SUM(execution_duration_ms) / 1000) AS running_s,
+       ROUND(SUM(result_fetch_duration_ms) / 1000) AS sending_s
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+GROUP BY executed_by
+ORDER BY running_s DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A lot of time in <code>sending_s</code> means very large results.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/time_by_user.sql">queries/queries/time_by_user.sql</a></dd></dl>
+</section>
+<section id="spilling_queries">
+<h3><a href="#spilling_queries">Which users&#x27; queries run out of memory and write to disk?</a></h3>
+<p>Lists queries that did not fit into memory and wrote to disk.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT statement_id, executed_by, compute.warehouse_id AS warehouse_id, start_time, ROUND(total_duration_ms / 1000) AS seconds,
+       ROUND(spilled_local_bytes / POWER(1024, 3), 2) AS spilled_gb
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+  AND spilled_local_bytes &gt; 0
+ORDER BY spilled_local_bytes DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A larger warehouse, or less data per step, helps.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/spilling_queries.sql">queries/queries/spilling_queries.sql</a></dd></dl>
+</section>
+<section id="files_skipped">
+<h3><a href="#files_skipped">How many files are skipped, and how many are read?</a></h3>
+<p>Shows for each user how many files the queries skipped and how many they read.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT executed_by, COUNT(*) AS queries, SUM(read_files) AS files_read, SUM(pruned_files) AS files_skipped,
+       ROUND(100 * SUM(pruned_files) / NULLIF(SUM(pruned_files) + SUM(read_files), 0), 1) AS percent_skipped
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+  AND statement_type = 'SELECT'
+GROUP BY executed_by
+ORDER BY files_read DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Databricks skips files that cannot match the filter. A low share on large tables means that the filter does not help.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/files_skipped.sql">queries/queries/files_skipped.sql</a></dd></dl>
+</section>
+<section id="small_files_written">
+<h3><a href="#small_files_written">Which queries write many small files or move a lot of data?</a></h3>
+<p>Lists queries that wrote many small files, or moved a lot of data between machines.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT statement_id, executed_by, start_time, statement_type, ROUND(shuffle_read_bytes / POWER(1024, 3), 2) AS moved_gb,
+       written_files, ROUND(written_bytes / NULLIF(written_files, 0) / POWER(1024, 2), 1) AS mb_per_file
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+  AND (written_files &gt;= 100 OR shuffle_read_bytes &gt; 10 * POWER(1024, 3))
+ORDER BY written_files DESC, moved_gb DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>mb_per_file</code> far below 100 with many files means that later queries on this table will be slow.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/small_files_written.sql">queries/queries/small_files_written.sql</a></dd></dl>
+</section>
+<section id="cache_use">
+<h3><a href="#cache_use">How often does the cache help?</a></h3>
+<p>Shows per warehouse and day how many answers came from the cache.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT compute.warehouse_id AS warehouse_id, date(start_time) AS day, COUNT(*) AS queries,
+       COUNT_IF(from_result_cache) AS from_cache, ROUND(AVG(read_io_cache_percent), 1) AS data_from_disk_cache
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 14 DAYS
+  AND compute.warehouse_id IS NOT NULL
+GROUP BY ALL
+ORDER BY day DESC, queries DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>from_cache</code> are answers that needed no work at all. <code>data_from_disk_cache</code> is the share of data that was already near.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/cache_use.sql">queries/queries/cache_use.sql</a></dd></dl>
+</section>
+<section id="queries_of_one_warehouse">
+<h3><a href="#queries_of_one_warehouse">What ran on one warehouse, query by query?</a></h3>
+<p>Lists every query that ran on one warehouse in the last day. Put in the id of the warehouse.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT start_time, end_time, executed_by, statement_type, execution_status, ROUND(total_duration_ms / 1000, 1) AS seconds,
+       read_rows, statement_id
+FROM system.query.history
+WHERE start_time &gt;= current_timestamp() - INTERVAL 1 DAY
+  AND compute.warehouse_id = 'my_warehouse_id'
+ORDER BY start_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The id is in <code>warehouses</code>.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/queries_of_one_warehouse.sql">queries/queries/queries_of_one_warehouse.sql</a></dd></dl>
+</section>
+<section id="query_text_visible">
+<h3><a href="#query_text_visible">Can we read the query text, or is it hidden?</a></h3>
+<p>Shows per workspace for how many queries you can read the text.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, COUNT(*) AS queries, COUNT_IF(statement_text IS NOT NULL AND statement_text &lt;&gt; '') AS with_text
+FROM system.query.history
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+GROUP BY workspace_id
+ORDER BY queries DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>An empty text usually means that the workspace encrypts it with its own key.</dd><dt>Needs</dt><dd>SELECT on system.query</dd><dt>File</dt><dd><a href="queries/queries/query_text_visible.sql">queries/queries/query_text_visible.sql</a></dd></dl>
+</section>
+<h2 id="area-compute">Warehouses and clusters</h2>
+<section id="clusters">
+<h3><a href="#clusters">Which clusters exist, and how is each one set up?</a></h3>
+<p>Lists the clusters with size, runtime and the time after which they stop.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, cluster_id, cluster_name, owned_by, driver_node_type, worker_node_type, worker_count,
+       min_autoscale_workers AS min_workers, max_autoscale_workers AS max_workers,
+       auto_termination_minutes AS stops_after_minutes, dbr_version, data_security_mode
+FROM (SELECT * FROM system.compute.clusters
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, cluster_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+  AND cluster_source IN ('UI', 'API')
+ORDER BY cluster_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>stops_after_minutes</code> empty or 0 means that the cluster never stops by itself. Clusters made for one job run are left out.</dd><dt>Needs</dt><dd>SELECT on system.compute</dd><dt>File</dt><dd><a href="queries/compute/clusters.sql">queries/compute/clusters.sql</a></dd></dl>
+</section>
+<section id="warehouses">
+<h3><a href="#warehouses">Which SQL warehouses exist, and what size are they?</a></h3>
+<p>Lists the SQL warehouses with type, size and the time after which they stop.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, warehouse_id, warehouse_name, warehouse_type, warehouse_size, min_clusters, max_clusters,
+       auto_stop_minutes, warehouse_channel
+FROM (SELECT * FROM system.compute.warehouses
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, warehouse_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+ORDER BY warehouse_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>max_clusters</code> is how far a warehouse can grow when many people use it.</dd><dt>Needs</dt><dd>SELECT on system.compute</dd><dt>File</dt><dd><a href="queries/compute/warehouses.sql">queries/compute/warehouses.sql</a></dd></dl>
+</section>
+<section id="warehouse_events">
+<h3><a href="#warehouse_events">When did each warehouse start, stop and scale?</a></h3>
+<p>Lists when each warehouse started, stopped and changed its number of clusters.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT event_time, workspace_id, warehouse_id, event_type, cluster_count
+FROM system.compute.warehouse_events
+WHERE event_time &gt;= current_date() - INTERVAL 7 DAYS
+ORDER BY warehouse_id, event_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One row per event. The time between RUNNING and STOPPED is what you pay for.</dd><dt>Needs</dt><dd>SELECT on system.compute</dd><dt>File</dt><dd><a href="queries/compute/warehouse_events.sql">queries/compute/warehouse_events.sql</a></dd></dl>
+</section>
+<section id="machine_types">
+<h3><a href="#machine_types">How many cores and how much memory does each machine type have?</a></h3>
+<p>Lists the machine types with cores, memory and graphics cards.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT node_type, core_count, ROUND(memory_mb / 1024, 1) AS memory_gb, gpu_count
+FROM system.compute.node_types
+ORDER BY gpu_count, core_count, memory_gb;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Useful next to the list of clusters, which shows only the name of the type.</dd><dt>Needs</dt><dd>SELECT on system.compute</dd><dt>File</dt><dd><a href="queries/compute/machine_types.sql">queries/compute/machine_types.sql</a></dd></dl>
+</section>
+<section id="cluster_load">
+<h3><a href="#cluster_load">How busy were the CPU and memory of each cluster?</a></h3>
+<p>Shows how busy processor and memory of each cluster were in the last 7 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, cluster_id, driver, node_type,
+       ROUND(AVG(cpu_user_percent + cpu_system_percent), 1) AS cpu_average, ROUND(MAX(cpu_user_percent + cpu_system_percent), 1) AS cpu_peak,
+       ROUND(AVG(mem_used_percent), 1) AS memory_average, ROUND(MAX(mem_used_percent), 1) AS memory_peak
+FROM system.compute.node_timeline
+WHERE start_time &gt;= current_date() - INTERVAL 7 DAYS
+GROUP BY ALL
+ORDER BY cpu_average;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Averages hide peaks, so look at both. The driver is the machine that plans the work.</dd><dt>Needs</dt><dd>SELECT on system.compute</dd><dt>File</dt><dd><a href="queries/compute/cluster_load.sql">queries/compute/cluster_load.sql</a></dd></dl>
+</section>
+<section id="machine_events">
+<h3><a href="#machine_events">What did our classic machines do: start, run, stop?</a></h3>
+<p>Counts what the machines of classic clusters did: started, ran, stopped.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, node_type, availability_type, event_type, state, COUNT(*) AS events, COUNT(DISTINCT instance_id) AS machines
+FROM system.compute.instance_events
+WHERE event_time &gt;= current_date() - INTERVAL 7 DAYS
+GROUP BY ALL
+ORDER BY events DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Many machines lost with the availability type SPOT means that the cloud took cheap machines back.</dd><dt>Needs</dt><dd>SELECT on system.compute</dd><dt>File</dt><dd><a href="queries/compute/machine_events.sql">queries/compute/machine_events.sql</a></dd></dl>
+</section>
+<section id="instance_pools">
+<h3><a href="#instance_pools">Which instance pools exist, and how many machines do they keep ready?</a></h3>
+<p>Lists the pools and how many machines each one keeps ready.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, instance_pool_id, instance_pool_name, node_type, min_idle_instances, max_capacity,
+       idle_instance_autotermination_minutes AS idle_minutes
+FROM (SELECT * FROM system.compute.instance_pools
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, instance_pool_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+ORDER BY min_idle_instances DESC, instance_pool_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>min_idle_instances</code> above zero means that the cloud provider bills these machines all the time.</dd><dt>Needs</dt><dd>SELECT on system.compute</dd><dt>File</dt><dd><a href="queries/compute/instance_pools.sql">queries/compute/instance_pools.sql</a></dd></dl>
+</section>
+<section id="warehouse_setting_changes">
+<h3><a href="#warehouse_setting_changes">How did the settings of each warehouse change?</a></h3>
+<p>Shows how the settings of each warehouse changed, with the value before.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT change_time, workspace_id, warehouse_name, warehouse_size, max_clusters, auto_stop_minutes,
+       LAG(warehouse_size) OVER w AS size_before, LAG(max_clusters) OVER w AS max_clusters_before,
+       LAG(auto_stop_minutes) OVER w AS auto_stop_before
+FROM system.compute.warehouses
+WINDOW w AS (PARTITION BY workspace_id, warehouse_id ORDER BY change_time)
+ORDER BY change_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>To see who changed it, look for <code>editWarehouse</code> in <code>system.access.audit</code> at the same time.</dd><dt>Needs</dt><dd>SELECT on system.compute</dd><dt>File</dt><dd><a href="queries/compute/warehouse_setting_changes.sql">queries/compute/warehouse_setting_changes.sql</a></dd></dl>
+</section>
+<section id="warehouse_last_used">
+<h3><a href="#warehouse_last_used">When did each warehouse last run a query?</a></h3>
+<p>Shows when each warehouse last ran a query, within the last 90 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT w.workspace_id, w.warehouse_name, w.warehouse_size, MAX(q.start_time) AS last_query, COUNT(q.statement_id) AS queries
+FROM (SELECT * FROM system.compute.warehouses
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, warehouse_id ORDER BY change_time DESC) = 1) w
+LEFT JOIN system.query.history q
+       ON q.compute.warehouse_id = w.warehouse_id AND q.workspace_id = w.workspace_id AND q.start_time &gt;= current_date() - INTERVAL 90 DAYS
+WHERE w.delete_time IS NULL
+GROUP BY ALL
+ORDER BY last_query NULLS FIRST;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Empty means that it ran nothing in this time.</dd><dt>Needs</dt><dd>SELECT on system.compute, system.query</dd><dt>File</dt><dd><a href="queries/compute/warehouse_last_used.sql">queries/compute/warehouse_last_used.sql</a></dd></dl>
+</section>
+<section id="warehouse_auto_stop_settings">
+<h3><a href="#warehouse_auto_stop_settings">Which warehouses have auto-stop off, or a very long wait?</a></h3>
+<p>Lists the warehouses that never stop by themselves, or only after more than 30 minutes.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, warehouse_name, warehouse_type, warehouse_size, auto_stop_minutes
+FROM (SELECT * FROM system.compute.warehouses
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, warehouse_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+  AND (COALESCE(auto_stop_minutes, 0) = 0 OR auto_stop_minutes &gt; 30)
+ORDER BY auto_stop_minutes;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>auto_stop_minutes</code> 0 means never. For serverless warehouses 5 to 10 minutes are common.</dd><dt>Needs</dt><dd>SELECT on system.compute</dd><dt>File</dt><dd><a href="queries/compute/warehouse_auto_stop_settings.sql">queries/compute/warehouse_auto_stop_settings.sql</a></dd></dl>
+</section>
+<h2 id="area-pipelines">Loads, jobs and pipelines</h2>
+<section id="job_list_with_schedule">
+<h3><a href="#job_list_with_schedule">Which jobs exist, on what schedule, and are they paused?</a></h3>
+<p>Lists the jobs with what starts them, and whether they are paused.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, name, trigger_type, trigger.schedule.quartz_cron_expression AS schedule,
+       trigger.schedule.timezone_id AS time_zone, paused, run_as_user_name AS runs_as
+FROM (SELECT * FROM system.lakeflow.jobs
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+ORDER BY name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The schedule is a cron text: seconds, minutes, hours, day, month, weekday.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/job_list_with_schedule.sql">queries/pipelines/job_list_with_schedule.sql</a></dd></dl>
+</section>
+<section id="job_runs_recent">
+<h3><a href="#job_runs_recent">What ran last night, and how did it end?</a></h3>
+<p>Lists the job runs of the last 24 hours with result and duration.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT r.workspace_id, r.job_id, j.name, r.run_id, MIN(r.period_start_time) AS started, MAX(r.period_end_time) AS ended,
+       MAX(r.result_state) AS result, MAX(r.termination_code) AS code
+FROM system.lakeflow.job_run_timeline r
+LEFT JOIN (SELECT * FROM system.lakeflow.jobs
+           QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1) j
+       ON j.workspace_id = r.workspace_id AND j.job_id = r.job_id
+WHERE r.period_start_time &gt;= current_timestamp() - INTERVAL 24 HOURS
+GROUP BY r.workspace_id, r.job_id, j.name, r.run_id
+ORDER BY started DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>result</code> empty means that the run is still going.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/job_runs_recent.sql">queries/pipelines/job_runs_recent.sql</a></dd></dl>
+</section>
+<section id="failed_job_runs">
+<h3><a href="#failed_job_runs">Which jobs failed, and with what code?</a></h3>
+<p>Lists the jobs that failed in the last 7 days, with the code and the number of failures.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT r.workspace_id, r.job_id, j.name, r.result_state, r.termination_code, COUNT(DISTINCT r.run_id) AS runs, MAX(r.period_end_time) AS last_time
+FROM system.lakeflow.job_run_timeline r
+LEFT JOIN (SELECT * FROM system.lakeflow.jobs
+           QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1) j
+       ON j.workspace_id = r.workspace_id AND j.job_id = r.job_id
+WHERE r.period_start_time &gt;= current_date() - INTERVAL 7 DAYS
+  AND r.result_state IN ('FAILED', 'ERROR', 'TIMED_OUT')
+GROUP BY ALL
+ORDER BY runs DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>RUN_EXECUTION_ERROR is a fault in the code of the job. CLUSTER_ERROR and similar codes come from the compute.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/failed_job_runs.sql">queries/pipelines/failed_job_runs.sql</a></dd></dl>
+</section>
+<section id="failed_cluster_starts">
+<h3><a href="#failed_cluster_starts">Which job tasks failed before their code ran?</a></h3>
+<p>Lists tasks that failed before their code ran, because the compute did not start.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, task_key, termination_code, COUNT(DISTINCT run_id) AS times, MAX(period_end_time) AS last_time
+FROM system.lakeflow.job_task_run_timeline
+WHERE period_start_time &gt;= current_date() - INTERVAL 30 DAYS
+  AND result_state IN ('FAILED', 'ERROR', 'TIMED_OUT')
+  AND COALESCE(execution_duration_seconds, 0) = 0
+GROUP BY ALL
+ORDER BY times DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>execution_duration_seconds</code> is 0 for these. The reason is in the code.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/failed_cluster_starts.sql">queries/pipelines/failed_cluster_starts.sql</a></dd></dl>
+</section>
+<section id="runs_never_started">
+<h3><a href="#runs_never_started">Which runs never started, and why?</a></h3>
+<p>Lists runs that ended in the same moment they began, with the reason.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, result_state, termination_code, COUNT(DISTINCT run_id) AS runs, MAX(period_end_time) AS last_time
+FROM system.lakeflow.job_run_timeline
+WHERE period_start_time &gt;= current_date() - INTERVAL 30 DAYS
+  AND result_state IS NOT NULL
+  AND period_start_time = period_end_time
+GROUP BY ALL
+ORDER BY runs DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Often the job was still running from the time before and only one run is allowed.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/runs_never_started.sql">queries/pipelines/runs_never_started.sql</a></dd></dl>
+</section>
+<section id="how_runs_end">
+<h3><a href="#how_runs_end">What are the most common reasons a run ends?</a></h3>
+<p>Counts how the runs of the last 30 days ended.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT termination_code, result_state, COUNT(DISTINCT run_id) AS runs, COUNT(DISTINCT job_id) AS jobs
+FROM system.lakeflow.job_run_timeline
+WHERE period_start_time &gt;= current_date() - INTERVAL 30 DAYS
+  AND result_state IS NOT NULL
+GROUP BY termination_code, result_state
+ORDER BY runs DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>SUCCESS should be by far the largest number.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/how_runs_end.sql">queries/pipelines/how_runs_end.sql</a></dd></dl>
+</section>
+<section id="succeeded_with_failed_tasks">
+<h3><a href="#succeeded_with_failed_tasks">Which runs say &quot;succeeded&quot; although a task failed?</a></h3>
+<p>Lists runs that say "succeeded" although the last try of a task failed.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT r.workspace_id, r.job_id, r.run_id, t.task_key, t.result_state AS task_result, t.period_end_time AS task_ended
+FROM system.lakeflow.job_run_timeline r
+JOIN (SELECT * FROM system.lakeflow.job_task_run_timeline
+      WHERE result_state IS NOT NULL
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_run_id, task_key ORDER BY period_end_time DESC) = 1) t
+  ON t.workspace_id = r.workspace_id AND t.job_run_id = r.run_id
+WHERE r.period_start_time &gt;= current_date() - INTERVAL 30 DAYS
+  AND r.result_state = 'SUCCEEDED'
+  AND t.result_state IN ('FAILED', 'ERROR', 'TIMED_OUT')
+ORDER BY task_ended DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Possible when a later task is set to run even if an earlier one failed.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/succeeded_with_failed_tasks.sql">queries/pipelines/succeeded_with_failed_tasks.sql</a></dd></dl>
+</section>
+<section id="tasks_with_retries">
+<h3><a href="#tasks_with_retries">Which jobs needed a retry or a repair?</a></h3>
+<p>Lists the tasks that needed more than one try in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, task_key, COUNT(*) AS runs_with_retry, MAX(tries) AS most_tries
+FROM (SELECT workspace_id, job_id, job_run_id, task_key, COUNT(DISTINCT run_id) AS tries
+      FROM system.lakeflow.job_task_run_timeline
+      WHERE period_start_time &gt;= current_date() - INTERVAL 30 DAYS AND result_state IS NOT NULL
+      GROUP BY workspace_id, job_id, job_run_id, task_key)
+WHERE tries &gt; 1
+GROUP BY workspace_id, job_id, task_key
+ORDER BY runs_with_retry DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A task that often needs a second try hides a problem that will one day fail for good.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/tasks_with_retries.sql">queries/pipelines/tasks_with_retries.sql</a></dd></dl>
+</section>
+<section id="job_runs_longest">
+<h3><a href="#job_runs_longest">Which runs took the longest?</a></h3>
+<p>Lists the 100 longest job runs of the last 7 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, run_id, MAX(run_name) AS run_name, MIN(period_start_time) AS started,
+       timestampdiff(MINUTE, MIN(period_start_time), MAX(period_end_time)) AS minutes,
+       MAX(result_state) AS result
+FROM system.lakeflow.job_run_timeline
+WHERE period_start_time &gt;= current_date() - INTERVAL 7 DAYS
+GROUP BY workspace_id, job_id, run_id
+ORDER BY minutes DESC
+LIMIT 100;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A run over an hour has several rows in the source; this query adds them together.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/job_runs_longest.sql">queries/pipelines/job_runs_longest.sql</a></dd></dl>
+</section>
+<section id="job_queue_time">
+<h3><a href="#job_queue_time">Which jobs wait in the queue before they start?</a></h3>
+<p>Shows how long the runs of each job waited in the queue before they could start.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, COUNT(DISTINCT run_id) AS runs, ROUND(AVG(queue_duration_seconds)) AS average_s, MAX(queue_duration_seconds) AS longest_s
+FROM system.lakeflow.job_run_timeline
+WHERE period_start_time &gt;= current_date() - INTERVAL 30 DAYS
+  AND result_state IS NOT NULL
+  AND queue_duration_seconds &gt; 0
+GROUP BY workspace_id, job_id
+ORDER BY longest_s DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Long waits come from a limit on runs at the same time, for the job or for the workspace.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/job_queue_time.sql">queries/pipelines/job_queue_time.sql</a></dd></dl>
+</section>
+<section id="task_phases">
+<h3><a href="#task_phases">How long does each job need to set up, run and clean up?</a></h3>
+<p>Shows how long each task needs to set up, run and clean up.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, task_key, COUNT(DISTINCT run_id) AS runs, ROUND(AVG(setup_duration_seconds)) AS setup_s,
+       ROUND(AVG(execution_duration_seconds)) AS run_s, ROUND(AVG(cleanup_duration_seconds)) AS cleanup_s
+FROM system.lakeflow.job_task_run_timeline
+WHERE period_start_time &gt;= current_date() - INTERVAL 7 DAYS
+  AND result_state IS NOT NULL
+GROUP BY workspace_id, job_id, task_key
+ORDER BY setup_s DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>When setup takes longer than the work itself, serverless compute or a shared job cluster helps.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/task_phases.sql">queries/pipelines/task_phases.sql</a></dd></dl>
+</section>
+<section id="job_runs_by_day">
+<h3><a href="#job_runs_by_day">How many runs per day, and what starts them?</a></h3>
+<p>Counts the runs per day and what started them.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT date(period_end_time) AS day, trigger_type, run_type, COUNT(DISTINCT run_id) AS runs
+FROM system.lakeflow.job_run_timeline
+WHERE period_start_time &gt;= current_date() - INTERVAL 14 DAYS
+  AND result_state IS NOT NULL
+GROUP BY ALL
+ORDER BY day DESC, runs DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A run counts for the day on which it ended. ONETIME are runs that somebody or another tool started once.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/job_runs_by_day.sql">queries/pipelines/job_runs_by_day.sql</a></dd></dl>
+</section>
+<section id="jobs_no_timeout">
+<h3><a href="#jobs_no_timeout">Which jobs have no time limit?</a></h3>
+<p>Lists the jobs without a time limit.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, name, trigger_type, run_as_user_name AS runs_as
+FROM (SELECT * FROM system.lakeflow.jobs
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+  AND COALESCE(timeout_seconds, 0) = 0
+ORDER BY name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Such a job can hang for days. A limit on a single task is not shown here.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/jobs_no_timeout.sql">queries/pipelines/jobs_no_timeout.sql</a></dd></dl>
+</section>
+<section id="tasks_near_timeout">
+<h3><a href="#tasks_near_timeout">Which tasks come close to their time limit?</a></h3>
+<p>Lists tasks whose longest run used more than 80 percent of the time limit.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT r.workspace_id, r.job_id, r.task_key, t.timeout_seconds AS limit_s, MAX(r.execution_duration_seconds) AS longest_s,
+       ROUND(100 * MAX(r.execution_duration_seconds) / t.timeout_seconds) AS percent_used
+FROM system.lakeflow.job_task_run_timeline r
+JOIN (SELECT * FROM system.lakeflow.job_tasks
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id, task_key ORDER BY change_time DESC) = 1) t
+  ON t.workspace_id = r.workspace_id AND t.job_id = r.job_id AND t.task_key = r.task_key
+WHERE r.period_start_time &gt;= current_date() - INTERVAL 30 DAYS
+  AND t.timeout_seconds &gt; 0
+GROUP BY r.workspace_id, r.job_id, r.task_key, t.timeout_seconds
+HAVING MAX(r.execution_duration_seconds) &gt; 0.8 * t.timeout_seconds
+ORDER BY percent_used DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>These are the next ones to fail when the data grows.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/tasks_near_timeout.sql">queries/pipelines/tasks_near_timeout.sql</a></dd></dl>
+</section>
+<section id="jobs_with_health_rule">
+<h3><a href="#jobs_with_health_rule">How many jobs have a health rule?</a></h3>
+<p>Counts per workspace how many jobs have a health rule.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, COUNT(*) AS jobs, COUNT_IF(size(health_rules) &gt; 0) AS with_rule
+FROM (SELECT * FROM system.lakeflow.jobs
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+GROUP BY workspace_id
+ORDER BY jobs DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A health rule sends a message when a run takes too long. Without it nobody hears of a slow job.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/jobs_with_health_rule.sql">queries/pipelines/jobs_with_health_rule.sql</a></dd></dl>
+</section>
+<section id="jobs_run_as_somebody_else">
+<h3><a href="#jobs_run_as_somebody_else">Which jobs run as somebody other than their creator?</a></h3>
+<p>Lists the jobs that run as somebody other than their creator.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, name, creator_user_name AS created_by, run_as_user_name AS runs_as
+FROM (SELECT * FROM system.lakeflow.jobs
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+  AND creator_user_name &lt;&gt; run_as_user_name
+ORDER BY runs_as, name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Normal when a job runs as a service principal. Look at jobs that run as a person who has left.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/jobs_run_as_somebody_else.sql">queries/pipelines/jobs_run_as_somebody_else.sql</a></dd></dl>
+</section>
+<section id="job_last_run">
+<h3><a href="#job_last_run">When did each job last run?</a></h3>
+<p>Shows for each job when it last ran, within the last 90 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT j.workspace_id, j.job_id, j.name, j.paused, MAX(r.period_end_time) AS last_run, COUNT(DISTINCT r.run_id) AS runs
+FROM (SELECT * FROM system.lakeflow.jobs
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1) j
+LEFT JOIN system.lakeflow.job_run_timeline r
+       ON r.workspace_id = j.workspace_id AND r.job_id = j.job_id AND r.period_start_time &gt;= current_date() - INTERVAL 90 DAYS
+WHERE j.delete_time IS NULL
+GROUP BY j.workspace_id, j.job_id, j.name, j.paused
+ORDER BY last_run NULLS FIRST;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Empty means that it did not run in this time. Check for yearly jobs before you delete one.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/job_last_run.sql">queries/pipelines/job_last_run.sql</a></dd></dl>
+</section>
+<section id="pipelines">
+<h3><a href="#pipelines">Which pipelines exist, and how are they set up?</a></h3>
+<p>Lists the pipelines with type, edition and settings.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, pipeline_id, name, pipeline_type, run_as, settings.serverless AS serverless, settings.continuous AS continuous,
+       settings.development AS development, settings.edition AS edition
+FROM (SELECT * FROM system.lakeflow.pipelines
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, pipeline_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+ORDER BY name;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>development</code> true on a pipeline that others depend on is worth a question: it does not retry by itself.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/pipelines.sql">queries/pipelines/pipelines.sql</a></dd></dl>
+</section>
+<section id="pipeline_update_failures_retries">
+<h3><a href="#pipeline_update_failures_retries">Which pipeline updates failed or were retried?</a></h3>
+<p>Counts the updates of each pipeline in the last 30 days, and how many failed.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, pipeline_id, COUNT(DISTINCT update_id) AS updates,
+       COUNT(DISTINCT CASE WHEN trigger_type = 'RETRY_ON_FAILURE' THEN update_id END) AS retried,
+       COUNT(DISTINCT CASE WHEN result_state = 'FAILED' THEN update_id END) AS failed, MAX(period_end_time) AS last_update
+FROM system.lakeflow.pipeline_update_timeline
+WHERE period_start_time &gt;= current_date() - INTERVAL 30 DAYS
+GROUP BY workspace_id, pipeline_id
+ORDER BY failed DESC, updates DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>retried</code> counts updates that Databricks started again by itself after a failure.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/pipeline_update_failures_retries.sql">queries/pipelines/pipeline_update_failures_retries.sql</a></dd></dl>
+</section>
+<section id="table_writers">
+<h3><a href="#table_writers">Which job, pipeline or notebook writes each table?</a></h3>
+<p>Shows which job, pipeline, notebook or query writes to which table.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT target_table_full_name AS table_name, entity_type AS written_by, entity_id, COUNT(*) AS times, MAX(event_time) AS last_write
+FROM system.access.table_lineage
+WHERE event_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND target_table_full_name IS NOT NULL
+GROUP BY ALL
+ORDER BY table_name, times DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Two writers on one table are worth a question.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/pipelines/table_writers.sql">queries/pipelines/table_writers.sql</a></dd></dl>
+</section>
+<section id="jobs_from_source_control">
+<h3><a href="#jobs_from_source_control">Which jobs are deployed from code, and which were made by hand?</a></h3>
+<p>Lists the jobs and whether each was deployed from code or made by hand.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, job_id, name, creator_user_name AS created_by, COALESCE(deployment.kind, 'by hand') AS deployed_with
+FROM (SELECT * FROM system.lakeflow.jobs
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1)
+WHERE delete_time IS NULL
+ORDER BY deployed_with, name;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>deployed_with</code> BUNDLE means that it comes from code. A job made by hand can be changed without anybody noticing.</dd><dt>Needs</dt><dd>SELECT on system.lakeflow</dd><dt>File</dt><dd><a href="queries/pipelines/jobs_from_source_control.sql">queries/pipelines/jobs_from_source_control.sql</a></dd></dl>
+</section>
+<h2 id="area-ai">AI and services</h2>
+<section id="endpoints">
+<h3><a href="#endpoints">Which model serving endpoints exist, and who made them?</a></h3>
+<p>Lists the model endpoints, what they serve and who made them.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, endpoint_name, served_entity_name, entity_type, entity_name, entity_version, task, created_by, change_time
+FROM system.serving.served_entities
+WHERE endpoint_delete_time IS NULL
+QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, endpoint_id, served_entity_name ORDER BY change_time DESC) = 1
+ORDER BY endpoint_name;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One endpoint can serve several models; each has its own row.</dd><dt>Needs</dt><dd>SELECT on system.serving</dd><dt>File</dt><dd><a href="queries/ai/endpoints.sql">queries/ai/endpoints.sql</a></dd></dl>
+</section>
+<section id="endpoint_requests">
+<h3><a href="#endpoint_requests">How many requests and errors per endpoint and day?</a></h3>
+<p>Shows requests, errors and tokens per endpoint and day.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT date(u.request_time) AS day, e.endpoint_name, COUNT(*) AS requests, COUNT_IF(u.status_code &gt;= 400) AS errors,
+       SUM(u.input_token_count) AS tokens_in, SUM(u.output_token_count) AS tokens_out
+FROM system.serving.endpoint_usage u
+LEFT JOIN (SELECT DISTINCT served_entity_id, endpoint_name FROM system.serving.served_entities) e ON e.served_entity_id = u.served_entity_id
+WHERE u.request_time &gt;= current_date() - INTERVAL 14 DAYS
+GROUP BY ALL
+ORDER BY day DESC, requests DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Code 429 means too many requests, 5xx a fault of the model or endpoint. Usage tracking must be on for the endpoint.</dd><dt>Needs</dt><dd>SELECT on system.serving</dd><dt>File</dt><dd><a href="queries/ai/endpoint_requests.sql">queries/ai/endpoint_requests.sql</a></dd></dl>
+</section>
+<section id="ai_gateway_users">
+<h3><a href="#ai_gateway_users">Who uses the AI gateway, and how fast is it?</a></h3>
+<p>Shows who uses the AI gateway, with which model, and how long the answers take.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT requester, endpoint_name, destination_model AS model, COUNT(*) AS requests, SUM(total_tokens) AS tokens,
+       ROUND(AVG(latency_ms)) AS average_ms, ROUND(AVG(time_to_first_byte_ms)) AS first_word_ms, COUNT_IF(status_code &gt;= 400) AS errors
+FROM system.ai_gateway.usage
+WHERE event_time &gt;= current_date() - INTERVAL 14 DAYS
+GROUP BY ALL
+ORDER BY tokens DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>first_word_ms</code> is the time until the answer begins.</dd><dt>Needs</dt><dd>SELECT on system.ai_gateway</dd><dt>File</dt><dd><a href="queries/ai/ai_gateway_users.sql">queries/ai/ai_gateway_users.sql</a></dd></dl>
+</section>
+<section id="cost_by_serving_endpoint">
+<h3><a href="#cost_by_serving_endpoint">How many DBUs did each endpoint use?</a></h3>
+<p>Shows how many DBUs each model endpoint used in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT usage_metadata.endpoint_name AS endpoint, sku_name, ROUND(SUM(usage_quantity), 2) AS dbus
+FROM system.billing.usage
+WHERE usage_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND usage_unit = 'DBU'
+  AND usage_metadata.endpoint_name IS NOT NULL
+GROUP BY ALL
+ORDER BY dbus DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>DBU is the unit Databricks bills. For money multiply by the price in your contract.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/ai/cost_by_serving_endpoint.sql">queries/ai/cost_by_serving_endpoint.sql</a></dd></dl>
+</section>
+<section id="tokens_and_gpu_hours">
+<h3><a href="#tokens_and_gpu_hours">How many tokens and GPU hours did we use?</a></h3>
+<p>Shows the tokens, GPU hours and answers of the last 30 days, per product.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT billing_origin_product AS product, sku_name, usage_type, usage_unit, ROUND(SUM(usage_quantity), 2) AS quantity
+FROM system.billing.usage
+WHERE usage_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND usage_type IN ('TOKEN', 'GPU_TIME', 'ANSWER')
+GROUP BY ALL
+ORDER BY product, quantity DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Units differ, so do not add the rows together.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/ai/tokens_and_gpu_hours.sql">queries/ai/tokens_and_gpu_hours.sql</a></dd></dl>
+</section>
+<section id="vector_search_requests">
+<h3><a href="#vector_search_requests">How often is each vector search endpoint asked?</a></h3>
+<p>Counts how often each vector search index was asked, and by how many people.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT COALESCE(request_params['name'], request_params['index_name']) AS index_name, action_name,
+       COUNT(*) AS requests, COUNT(DISTINCT user_identity.email) AS users, MAX(event_time) AS last_time
+FROM system.access.audit
+WHERE event_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND service_name = 'vectorSearch'
+  AND action_name IN ('queryVectorIndex', 'queryVectorIndexNextPage', 'queryVectorIndexRouteOptimized',
+                      'scanVectorIndex', 'scanVectorIndexRouteOptimized')
+GROUP BY ALL
+ORDER BY requests DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Vector search finds texts with a similar meaning. An index nobody asks still uses compute.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/ai/vector_search_requests.sql">queries/ai/vector_search_requests.sql</a></dd></dl>
+</section>
+<section id="assistant_users">
+<h3><a href="#assistant_users">How many people use the Databricks assistant per month?</a></h3>
+<p>Shows how many people use the Databricks assistant per month, and how often.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT date_trunc('MONTH', event_time) AS month, COUNT(DISTINCT initiated_by) AS people, COUNT(*) AS messages,
+       ROUND(COUNT(*) / COUNT(DISTINCT initiated_by), 1) AS messages_per_person
+FROM system.access.assistant_events
+GROUP BY date_trunc('MONTH', event_time)
+ORDER BY month DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>One row per month. It counts messages, not whether the answer helped.</dd><dt>Needs</dt><dd>SELECT on system.access</dd><dt>File</dt><dd><a href="queries/ai/assistant_users.sql">queries/ai/assistant_users.sql</a></dd></dl>
+</section>
+<h2 id="area-cost">Cost</h2>
+<section id="cost_by_day">
+<h3><a href="#cost_by_day">What did we spend per day, at list price?</a></h3>
+<p>Shows the cost per day and SKU at list price.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT u.usage_date, u.sku_name, u.usage_unit, ROUND(SUM(u.usage_quantity), 2) AS quantity,
+       ROUND(SUM(u.usage_quantity * p.pricing.default), 2) AS list_cost, MAX(p.currency_code) AS currency,
+       COUNT_IF(p.sku_name IS NULL) AS without_price
+FROM system.billing.usage u
+LEFT JOIN system.billing.list_prices p
+       ON p.sku_name = u.sku_name AND p.cloud = u.cloud AND p.usage_unit = u.usage_unit
+      AND u.usage_end_time &gt;= p.price_start_time AND (p.price_end_time IS NULL OR u.usage_end_time &lt; p.price_end_time)
+WHERE u.usage_date &gt;= current_date() - INTERVAL 30 DAYS
+GROUP BY ALL
+ORDER BY u.usage_date DESC, list_cost DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>List price, without your discount. <code>without_price</code> counts usage for which no price was found.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/cost/cost_by_day.sql">queries/cost/cost_by_day.sql</a></dd></dl>
+</section>
+<section id="cost_by_month">
+<h3><a href="#cost_by_month">What did we spend per month?</a></h3>
+<p>Shows the cost per month at list price.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT date_trunc('MONTH', u.usage_date) AS month, ROUND(SUM(u.usage_quantity * p.pricing.default), 2) AS list_cost, MAX(p.currency_code) AS currency
+FROM system.billing.usage u
+LEFT JOIN system.billing.list_prices p
+       ON p.sku_name = u.sku_name AND p.cloud = u.cloud AND p.usage_unit = u.usage_unit
+      AND u.usage_end_time &gt;= p.price_start_time AND (p.price_end_time IS NULL OR u.usage_end_time &lt; p.price_end_time)
+GROUP BY date_trunc('MONTH', u.usage_date)
+ORDER BY month DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>The current month is not complete. For the amount on the invoice use the prices of your contract.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/cost/cost_by_month.sql">queries/cost/cost_by_month.sql</a></dd></dl>
+</section>
+<section id="cost_by_product">
+<h3><a href="#cost_by_product">Which Databricks products do we use, and how much?</a></h3>
+<p>Shows which Databricks products were used in the last 30 days, and how much.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT billing_origin_product AS product, usage_unit, ROUND(SUM(usage_quantity), 2) AS quantity, COUNT(DISTINCT workspace_id) AS workspaces
+FROM system.billing.usage
+WHERE usage_date &gt;= current_date() - INTERVAL 30 DAYS
+GROUP BY billing_origin_product, usage_unit
+ORDER BY quantity DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>JOBS, SQL and ALL_PURPOSE are the three classic ones. All-purpose compute is the most expensive for the same work.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/cost/cost_by_product.sql">queries/cost/cost_by_product.sql</a></dd></dl>
+</section>
+<section id="cost_by_compute_resource">
+<h3><a href="#cost_by_compute_resource">How many DBUs did each warehouse and cluster use per day?</a></h3>
+<p>Shows the DBUs of each warehouse and cluster per day.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT usage_date, workspace_id, usage_metadata.warehouse_id AS warehouse_id, usage_metadata.cluster_id AS cluster_id,
+       ROUND(SUM(usage_quantity), 2) AS dbus
+FROM system.billing.usage
+WHERE usage_date &gt;= current_date() - INTERVAL 14 DAYS
+  AND usage_unit = 'DBU'
+  AND (usage_metadata.warehouse_id IS NOT NULL OR usage_metadata.cluster_id IS NOT NULL)
+GROUP BY ALL
+ORDER BY usage_date DESC, dbus DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Usage without a warehouse or cluster, such as serverless jobs, is not in this list.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/cost/cost_by_compute_resource.sql">queries/cost/cost_by_compute_resource.sql</a></dd></dl>
+</section>
+<section id="cost_by_job">
+<h3><a href="#cost_by_job">How many DBUs did each job use per day?</a></h3>
+<p>Shows the DBUs of each job per day.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT usage_date, workspace_id, usage_metadata.job_id AS job_id, MAX(usage_metadata.job_name) AS job_name, ROUND(SUM(usage_quantity), 2) AS dbus
+FROM system.billing.usage
+WHERE usage_date &gt;= current_date() - INTERVAL 14 DAYS
+  AND usage_unit = 'DBU'
+  AND usage_metadata.job_id IS NOT NULL
+GROUP BY usage_date, workspace_id, usage_metadata.job_id
+ORDER BY usage_date DESC, dbus DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>A job that runs on an all-purpose cluster is not billed under its own name and is missing here.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/cost/cost_by_job.sql">queries/cost/cost_by_job.sql</a></dd></dl>
+</section>
+<section id="cost_by_notebook">
+<h3><a href="#cost_by_notebook">How many DBUs did each notebook use per day?</a></h3>
+<p>Shows the DBUs of each notebook per day.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT usage_date, workspace_id, usage_metadata.notebook_path AS notebook, identity_metadata.run_as AS user_name, ROUND(SUM(usage_quantity), 2) AS dbus
+FROM system.billing.usage
+WHERE usage_date &gt;= current_date() - INTERVAL 14 DAYS
+  AND usage_unit = 'DBU'
+  AND usage_metadata.notebook_id IS NOT NULL
+GROUP BY ALL
+ORDER BY usage_date DESC, dbus DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Only serverless notebooks are billed one by one. Notebooks on a shared cluster are part of the cluster.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/cost/cost_by_notebook.sql">queries/cost/cost_by_notebook.sql</a></dd></dl>
+</section>
+<section id="cost_by_tag">
+<h3><a href="#cost_by_tag">Which tags are on our usage?</a></h3>
+<p>Shows the DBUs of the last 30 days per tag.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT tag_name, tag_value, ROUND(SUM(usage_quantity), 2) AS dbus
+FROM system.billing.usage
+LATERAL VIEW explode(custom_tags) t AS tag_name, tag_value
+WHERE usage_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND usage_unit = 'DBU'
+GROUP BY tag_name, tag_value
+ORDER BY dbus DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd>Usage with two tags is counted under both, so the rows add up to more than the total.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/cost/cost_by_tag.sql">queries/cost/cost_by_tag.sql</a></dd></dl>
+</section>
+<section id="data_leaving_the_region">
+<h3><a href="#data_leaving_the_region">How much data leaves the region or the cloud?</a></h3>
+<p>Shows how much data left the region or the cloud in the last 30 days.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT workspace_id, sku_name, usage_metadata.source_region AS from_region, usage_metadata.destination_region AS to_region,
+       usage_unit, ROUND(SUM(usage_quantity), 2) AS quantity
+FROM system.billing.usage
+WHERE usage_date &gt;= current_date() - INTERVAL 30 DAYS
+  AND usage_type IN ('NETWORK_BYTE', 'NETWORK_HOUR')
+GROUP BY ALL
+ORDER BY quantity DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>from_region</code> and <code>to_region</code> that differ mean that you pay for the way.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/cost/data_leaving_the_region.sql">queries/cost/data_leaving_the_region.sql</a></dd></dl>
+</section>
+<section id="list_prices">
+<h3><a href="#list_prices">What is the list price of each SKU, and when did it change?</a></h3>
+<p>Lists the list prices with the day from which each one applies.</p>
+<div class="sql"><button type="button">Copy</button><pre tabindex="0"><code>SELECT sku_name, cloud, usage_unit, currency_code, pricing.default AS list_price, price_start_time, price_end_time
+FROM system.billing.list_prices
+ORDER BY sku_name, cloud, price_start_time DESC;</code></pre></div>
+<dl><dt>How to read it</dt><dd><code>price_end_time</code> empty means that the price is valid now.</dd><dt>Needs</dt><dd>SELECT on system.billing</dd><dt>File</dt><dd><a href="queries/cost/list_prices.sql">queries/cost/list_prices.sql</a></dd></dl>
+</section>
+<p id="none" hidden>No query has these words.</p>
+</main>
+<footer>Tested with invented data. Free to use under the MIT or the Apache 2.0 licence. Made by <a href="https://crosshire.ch">Crosshire</a>, whose audit app for Databricks also finds waste and risks and says what to change.</footer>
+</div>
+<script>
+document.querySelectorAll(".sql button").forEach(function (b) {
+  b.onclick = function () {
+    var code = b.nextElementSibling;
+    navigator.clipboard.writeText(code.textContent).then(function () { b.textContent = "Copied"; }, function () { getSelection().selectAllChildren(code); b.textContent = "Press Ctrl+C"; });
+    setTimeout(function () { b.textContent = "Copy"; }, 2000);
+  };
+});
+document.getElementById("q").oninput = function () {
+  var words = this.value.toLowerCase().split(/\s+/), any = false, head, hit;
+  document.querySelectorAll("main > h2, main > section").forEach(function (n) {
+    if (n.tagName === "H2") { head = n; head.hidden = !!words[0]; return; }
+    hit = words.every(function (w) { return n.textContent.toLowerCase().indexOf(w) >= 0; });
+    n.hidden = !hit;
+    if (hit) { any = true; head.hidden = false; }
+  });
+  document.getElementById("none").hidden = any;
+};
+</script>
+</body>
+</html>
